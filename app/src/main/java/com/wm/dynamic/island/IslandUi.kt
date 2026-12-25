@@ -253,8 +253,10 @@ fun IslandView(st: IslandState, fullH: Int, onReq: (IslandReq) -> Unit) {
     val black = P.style.v != "glass"
 
     // بالعرض ما تكبر لحالها إلا للمكالمة والمنبه (عشان ما تغطي على اللي تشوفه)
+    // الشاشة الداخلية للفولد شبه مربعة: ما نحسبها "بالعرض" إلا لو العرض أكبر بوضوح
+    val wideLand = g.landscape && g.wDp > g.hDp * 1.3f
     val autoExp = top != null && (
-        if (g.landscape) top.kind == Kind.CALL_IN || (top.kind == Kind.ALARM && top.autoExpand)
+        if (wideLand) top.kind == Kind.CALL_IN || (top.kind == Kind.ALARM && top.autoExpand)
         else top.autoExpand || top.kind == Kind.NOTIF || top.kind == Kind.GREETING || top.kind == Kind.CALL_IN
     )
     LaunchedEffect(top?.key) {
