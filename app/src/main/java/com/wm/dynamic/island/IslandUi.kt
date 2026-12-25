@@ -274,6 +274,9 @@ fun IslandView(st: IslandState, fullH: Int, onReq: (IslandReq) -> Unit) {
         lastFace = faceNow
         if (P.morph.v && !saver && prev.mode != 0 && prev.mode == faceNow.mode && prev.key != faceNow.key) {
             morph.snapTo(1f); morph.animateTo(0f, tween(460))
+        } else if (morph.value != 0f) {
+            // مهم: لو انقطعت الحركة (مثلاً كبرت الجزيرة بنصها) نرجع التغبيش صفر، وإلا يعلق المحتوى مغبش
+            morph.snapTo(0f)
         }
     }
 
@@ -576,8 +579,8 @@ fun IslandView(st: IslandState, fullH: Int, onReq: (IslandReq) -> Unit) {
                         transitionSpec = {
                             if (initialState.mode == targetState.mode && initialState.key != targetState.key && P.morph.v) {
                                 // نفس الحجم ونشاط ثاني: القديم ينكمش ويذوب، والجديد يطلع من الوسط
-                                (fadeIn(tween(240, delayMillis = 110)) + scaleIn(tween(320, delayMillis = 90), initialScale = 1.12f))
-                                    .togetherWith(fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.82f))
+                                (fadeIn(tween(220, delayMillis = 50)) + scaleIn(tween(300, delayMillis = 40), initialScale = 1.08f))
+                                    .togetherWith(fadeOut(tween(140)) + scaleOut(tween(180), targetScale = 0.9f))
                                     .using(SizeTransform(clip = false) { _, _ -> snap() })
                             } else {
                                 // الشكل يتمدد أول، والمحتوى يبان بعده
