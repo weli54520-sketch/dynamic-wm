@@ -108,6 +108,7 @@ class SystemEvents(private val ctx: Context, private val onScreen: (Boolean) -> 
         readSaver()
         lastLv = battery()
         privacy.start()
+        Prayer.start()
         try {
             val am = ctx.getSystemService(AudioManager::class.java)
             MediaVol.set(am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1))
@@ -121,6 +122,7 @@ class SystemEvents(private val ctx: Context, private val onScreen: (Boolean) -> 
         try { ctx.getSystemService(CameraManager::class.java).unregisterTorchCallback(torchCb) } catch (_: Exception) {}
         Hub.remove("ev_torch")
         privacy.stop()
+        Prayer.stop()
     }
 
     /** تنبيه البطارية المتحرك: يكبر لحاله، وفيه زر توفير الطاقة */
@@ -154,8 +156,17 @@ class SystemEvents(private val ctx: Context, private val onScreen: (Boolean) -> 
             Intent.ACTION_POWER_CONNECTED -> main.postDelayed({
                 val lv = battery()
                 Hub.remove("ev_unplug")
+                // كم باقي ويكتمل (أندرويد يحسبه، وأحياناً ما يعرف أول ما تركب الشاحن)
+                val left = try { ctx.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() } catch (_: Exception) { -1L }
+                val full = if (left > 60_000L) {
+                    val mins = (left / 60_000L).toInt()
+                    val txt = if (mins >= 60) t("${mins / 60}س ${mins % 60}د", "${mins / 60}h ${mins % 60}m") else t("$mins د", "$mins min")
+                    t("يكتمل بعد $txt", "Full in $txt")
+                } else ""
+                val anim = P.chargeAnim.v
                 Hub.flash(Act("ev_charge", Kind.CHARGE, Pri.EVENT, title = t("جاري الشحن", "Charging"),
-                    text = if (lv >= 0) "$lv%" else "", level = lv, accent = Accents.GREEN), 3500)
+                    text = if (lv >= 0) "$lv%" else "", level = lv, accent = Accents.GREEN, chip = full, autoExpand = anim),
+                    if (anim) 4500 else 3500)
             }, 400)
             Intent.ACTION_POWER_DISCONNECTED -> {
                 val lv = battery()

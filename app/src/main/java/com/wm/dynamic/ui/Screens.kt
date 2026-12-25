@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -94,6 +96,7 @@ import com.wm.dynamic.island.Act
 import com.wm.dynamic.island.Hub
 import com.wm.dynamic.island.Kind
 import com.wm.dynamic.island.Pri
+import com.wm.dynamic.island.Prayer
 import com.wm.dynamic.service.OverlayService
 import com.wm.dynamic.update.UpdateState
 import com.wm.dynamic.update.Updater
@@ -107,6 +110,7 @@ private val cBlue = Color(Accents.BLUE)
 private val cPurple = Color(Accents.PURPLE)
 private val cYellow = Color(Accents.YELLOW)
 private val cPink = Color(0xFFFF375F)
+private val cMint = Color(0xFF64D2A0)
 private val cCyan = Color(0xFF64D2FF)
 private val cGray = Color(0xFF8E8E93)
 
@@ -225,6 +229,9 @@ fun HomeScreen(act: MainActivity, wide: Boolean) {
                 Pill(t("إشعار", "Notification")) { go { Demo.notif() } }
                 Pill(t("بلوتوث", "Bluetooth")) { go { Demo.bluetooth() } }
                 Pill(t("3 تطبيقات", "3 apps")) { go { Demo.multi() } }
+                Pill(t("رمز تحقق", "Code")) { go { Demo.otp(ctx) } }
+                Pill(t("صلاة", "Prayer")) { go { Demo.prayer() } }
+                Pill(t("المساعد", "Assistant")) { go { Demo.assist() } }
             }
             Spacer(Modifier.height(12.dp))
             Text(
@@ -238,6 +245,7 @@ fun HomeScreen(act: MainActivity, wide: Boolean) {
 
 // ───────────── الأنشطة ─────────────
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActivitiesScreen(wide: Boolean, open: (String) -> Unit) {
     prefRev()
@@ -287,9 +295,31 @@ fun ActivitiesScreen(wide: Boolean, open: (String) -> Unit) {
             ToggleRow(Icons.Rounded.Alarm, cOrange, t("المنبه", "Alarms"), t("وقت ما يرن يكبر وفيه إيقاف وغفوة", "Expands while ringing, with dismiss and snooze"), P.alarm)
             ToggleRow(Icons.Rounded.FiberManualRecord, cRed, t("التسجيل", "Recording"), t("تسجيل الشاشة والصوت: نقطة حمرا وعداد", "Screen and voice recording: red dot and timer"), P.record)
             ToggleRow(Icons.Rounded.AutoAwesome, cPurple, t("المساعد الصوتي", "Voice assistant"),
-                t("توهج ملون حول الجزيرة وقت ما يسمعك", "Colorful glow while it's listening"), P.assist)
+                t("كرة ألوان تدور داخل الجزيرة وقت ما يسمعك", "A swirling orb inside the island while it listens"), P.assist)
+            ToggleRow(Icons.Rounded.Key, cBlue, t("رموز التحقق", "Verification codes"),
+                t("الرمز يطلع كبير ومعه زر نسخ (يقفل الشاشة = ما يبين)", "Big code with a copy button (hidden while locked)"), P.otp)
             ToggleRow(Icons.Rounded.Videocam, cGreen, t("الكاميرا والمايك", "Camera & mic"),
                 t("نقطة خضرا للكاميرا وبرتقالية للمايك لما تطبيق يستخدمها", "Green dot for camera, orange for mic"), P.privacy)
+            ToggleRow(Icons.Rounded.Mosque, cMint, t("أوقات الصلاة", "Prayer times"),
+                t("عد تنازلي قبل الأذان، وتنبيه وقت ما يدخل (تقويم أم القرى)", "Countdown before adhan, alert when it's time (Umm al-Qura)"), P.prayer)
+            if (P.prayer.v) {
+                Sub {
+                    Column {
+                        Text(t("المدينة", "City"), style = ts(13f, FontWeight.Medium, Soft))
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Prayer.CITIES.forEach { c ->
+                                Pill(t(c.ar, c.en), filled = P.prayerCity.v == c.id) { P.prayerCity.v = c.id }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(t("يبدأ العد قبل الأذان بـ", "Start counting down"), style = ts(13f, FontWeight.Medium, Soft))
+                        Spacer(Modifier.height(6.dp))
+                        val leads = listOf(5, 10, 15, 20, 30)
+                        Segmented(leads.map { t("$it د", "${it}m") }, leads.indexOf(P.prayerLead.v).coerceAtLeast(0)) { P.prayerLead.v = leads[it] }
+                    }
+                }
+            }
             ToggleRow(Icons.Rounded.Navigation, cBlue, t("الخرائط", "Navigation"), t("الاتجاهات من تطبيقات الخرائط", "Directions from maps apps"), P.nav)
             ToggleRow(Icons.Rounded.Download, cCyan, t("التحميل والتقدم", "Downloads & progress"), t("أي تحميل أو رفع فيه نسبة", "Any download or upload"), P.progress)
             ToggleRow(Icons.Rounded.Sync, cPurple, t("التطبيقات بالخلفية", "Background apps"), t("أي تطبيق شغال بالخلفية يطلع لحاله", "Apps running in the background"), P.ongoing)
@@ -313,6 +343,8 @@ fun ActivitiesScreen(wide: Boolean, open: (String) -> Unit) {
         SectionTitle(t("أحداث الجوال", "Phone events"))
         GlassCard {
             ToggleRow(Icons.Rounded.BatteryChargingFull, cGreen, t("الشحن", "Charging"), t("لما توصل الشاحن أو تفصله", "Plug in / unplug"), P.evCharge)
+            Sub { ToggleRow(null, cGreen, t("أنيميشن الشحن", "Charging animation"),
+                t("سائل يتعبى، ومتى يكتمل الشحن", "Liquid fill and time to full"), P.chargeAnim, enabled = P.evCharge.v) }
             ToggleRow(Icons.Rounded.BatteryAlert, cRed, t("البطارية الضعيفة", "Low battery"),
                 t("تنبيه متحرك عند 20٪ و10٪", "Animated alert at 20% and 10%"), P.evBattery)
             ToggleRow(Icons.Rounded.Bluetooth, cBlue, t("البلوتوث", "Bluetooth"), t("لما تتصل سماعة أو ساعة", "Headphones, watches..."), P.evBt)
@@ -455,7 +487,12 @@ fun LookScreen(wide: Boolean) {
                     "Eyes live in the island when idle: they blink, sleep and wake on alerts. Tap to wake, long press for brightness & volume, swipe up to nap an hour"), P.pet)
             ToggleRow(null, Color.White, t("ضغطة على الكاميرا", "Tap the camera"),
                 t("والجزيرة مخفية: السطوع والصوت. والسحب لتحت منها يفتح الإشعارات", "When hidden: brightness and volume. Swipe down from it for notifications"), P.camTap)
-            ToggleRow(null, Color.White, t("إخفاء بالوضع الأفقي", "Hide in landscape"), pref = P.hideLandscape)
+            ToggleRow(null, Color.White, t("تظهر بالوضع الأفقي", "Show in landscape"),
+                t("كبسولة صغيرة ما تكبر لحالها (مثل iOS 27). طفها عشان تختفي", "A small capsule that won't auto-expand (like iOS 27). Off = hidden"), P.landMini)
+            ToggleRow(null, Color.White, t("سحب قوي لتحت = نافذة عائمة", "Pull down hard = pop-up window"),
+                t("يفتح التطبيق في نافذة صغيرة فوق اللي أنت فيه (تجريبي)", "Opens the app in a small floating window (experimental)"), P.popup)
+            ToggleRow(null, Color.White, t("انتقال سائل بين الأنشطة", "Liquid transitions"),
+                t("المحتوى يذوب ويتشكل لما يتبدل النشاط", "Content melts and reforms when switching"), P.morph)
             ToggleRow(null, Color.White, t("إخفاء وقت ملء الشاشة", "Hide in full screen"),
                 t("الفيديو والألعاب. المكالمة الواردة تطلع برضو", "Videos and games. Incoming calls still show"), P.hideFullscreen)
             ToggleRow(null, Color.White, t("توفير البطارية تلقائي", "Automatic battery saver"),

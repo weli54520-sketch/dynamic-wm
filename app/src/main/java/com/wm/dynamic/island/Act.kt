@@ -20,6 +20,12 @@ enum class Kind {
     PRIVACY,
     /** الحيوان الصغير اللي يعيش في الجزيرة (وقت ما فيه شي) */
     PET,
+    /** رمز تحقق من إشعار: كبير ومعه زر نسخ */
+    OTP,
+    /** أوقات الصلاة: عد تنازلي قبل الأذان، وتنبيه وقت ما يدخل */
+    PRAYER,
+    /** بيانات حية (MetricStyle أندرويد 17): لين 3 أرقام */
+    METRIC,
 }
 
 /** أزرار التحكم (اللي ما يدعمها النشاط تكون null) */
@@ -80,22 +86,28 @@ data class Act(
     val points: List<Pair<Float, Int>> = emptyList(),
     /** نص قصير مهم (مثل "5 د" للتوصيل) يطلع في الجزيرة الصغيرة */
     val chip: String = "",
+    /** أرقام MetricStyle: (الاسم، القيمة) */
+    val metrics: List<Pair<String, String>> = emptyList(),
 )
 
 object Pri {
     const val CALL_IN = 100
     const val ALARM_RING = 97
+    const val OTP = 96
     const val CALL_ON = 95
     const val NOTIF = 90
+    const val PRAYER_NOW = 88
     const val CONTROLS = 92
     const val ASSIST = 93
     const val EVENT = 85
     const val NAV = 80
     const val RECORD = 75
+    const val METRIC = 71
     const val TIMER = 70
     const val ALARM = 69
     const val MISSED = 65
     const val PRIVACY = 40
+    const val PRAYER = 35
     const val PET = 0
     const val MEDIA = 60
     const val PROGRESS = 50

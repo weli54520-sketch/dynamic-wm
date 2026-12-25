@@ -11,6 +11,8 @@ import com.wm.dynamic.island.Act
 import com.wm.dynamic.island.Controls
 import com.wm.dynamic.island.Hub
 import com.wm.dynamic.island.Kind
+import com.wm.dynamic.island.Otp
+import com.wm.dynamic.island.Prayer
 import com.wm.dynamic.island.Pri
 
 /** أحداث تجريبية عشان تشوف شكل الجزيرة بدون ما تنتظر شي حقيقي */
@@ -55,7 +57,22 @@ object Demo {
             ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         } catch (_: Exception) { 80 }
         Hub.flash(Act("demo_charge", Kind.CHARGE, PRI, title = t("جاري الشحن", "Charging"), text = "$lv%",
-            level = lv, accent = Accents.GREEN), 4_000)
+            level = lv, accent = Accents.GREEN, chip = t("يكتمل بعد 1س 10د", "Full in 1h 10m"), autoExpand = true), 4_500)
+    }
+
+    fun otp(ctx: Context) {
+        Hub.flash(Act(Otp.KEY, Kind.OTP, PRI, title = t("البنك", "Bank"), text = "482913", autoExpand = true,
+            controls = Controls(actions = listOf(t("نسخ", "Copy") to { Otp.copy(ctx, "482913") }))), 20_000)
+    }
+
+    fun prayer() {
+        Hub.flash(Act("demo_prayer", Kind.PRAYER, PRI, title = Prayer.name(3, false), text = Prayer.city().let { t(it.ar, it.en) },
+            level = 3, chrono = System.currentTimeMillis() + 12 * 60_000L, countDown = true, autoExpand = true), 8_000)
+    }
+
+    fun assist() {
+        Hub.flash(Act("demo_assist", Kind.ASSIST, PRI, title = t("المساعد يسمعك", "Assistant is listening"),
+            text = t("تكلم الحين", "Go ahead"), accent = Accents.PURPLE), 5_000)
     }
 
     fun download() {

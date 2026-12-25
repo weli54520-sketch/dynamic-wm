@@ -28,6 +28,7 @@ import com.wm.dynamic.island.Act
 import com.wm.dynamic.island.Controls
 import com.wm.dynamic.island.Hub
 import com.wm.dynamic.island.Kind
+import com.wm.dynamic.island.Otp
 import com.wm.dynamic.island.Pri
 import java.util.concurrent.Executors
 
@@ -214,6 +215,16 @@ class NotifListener : NotificationListenerService() {
             return
         }
 
+        // 6.5) بيانات حية بأرقام (MetricStyle، أندرويد 17): مثل التمرين أو الرحلة
+        if (template.contains("MetricStyle")) {
+            val ms = metrics(n)
+            if (ms.isNotEmpty() && !blocked) {
+                Hub.put(Act(key, Kind.METRIC, Pri.METRIC, title = title.ifEmpty { app }, text = text, app = app, pkg = pkg,
+                    icon = Apps.icon(this, pkg), accent = color, metrics = ms, controls = Controls(open = open, actions = buttons(n))))
+                return
+            }
+        }
+
         // 7) التحميل والتقدم
         val max = ex.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val prog = ex.getInt(Notification.EXTRA_PROGRESS, 0)
@@ -238,6 +249,23 @@ class NotifListener : NotificationListenerService() {
                     icon = Apps.icon(this, pkg), accent = color, controls = Controls(open = open, actions = buttons(n))))
             }
             return
+        }
+
+        // 8.5) رمز تحقق: يطلع كبير ومعه زر نسخ (حتى لو الإشعارات العادية مطفية)
+        if (!initial && !blocked && P.otp.v && importance(sbn) >= 3) {
+            val code = Otp.find(title + "\n" + text)
+            if (code != null) {
+                if (shown[sbn.key] == "otp:$code") return
+                shown[sbn.key] = "otp:$code"
+                val locked = try { getSystemService(KeyguardManager::class.java).isKeyguardLocked } catch (_: Exception) { false }
+                val hide = locked && P.notifHideLocked.v
+                Hub.remove("nb:" + sbn.key)
+                Hub.flash(Act(Otp.KEY, Kind.OTP, Pri.OTP, title = app, text = if (hide) "" else code, app = app, pkg = pkg,
+                    icon = Apps.icon(this, pkg), autoExpand = !hide,
+                    controls = Controls(open = open, actions = if (hide) emptyList() else listOf(t("نسخ", "Copy") to { Otp.copy(this, code) }))),
+                    60_000L)
+                return
+            }
         }
 
         // 9) الإشعارات العادية (تطلع شوي وتختفي)
@@ -274,6 +302,26 @@ class NotifListener : NotificationListenerService() {
             .map { (it.getInt("position", -1).toFloat() / total) to segColor(it) }.filter { it.first in 0f..1f } else emptyList()
         segments to points
     } catch (_: Exception) { emptyList<Pair<Float, Int>>() to emptyList() }
+
+    /**
+     * أرقام MetricStyle. الكلاس جديد (أندرويد 17) وما نبني عليه، فنقراه بالانعكاس (reflection):
+     * لو أي شي ما لقيناه، نرجع فاضي ويطلع الإشعار عادي.
+     */
+    private fun metrics(n: Notification): List<Pair<String, String>> = try {
+        val b = Notification.Builder.recoverBuilder(this, n)
+        val style = call(b, "getStyle")
+        if (style == null || !style.javaClass.name.endsWith("MetricStyle")) emptyList()
+        else (style.javaClass.getMethod("getMetrics").invoke(style) as? List<*>).orEmpty().mapNotNull { m ->
+            if (m == null) return@mapNotNull null
+            val label = call(m, "getLabel")?.toString().orEmpty()
+            val v = call(m, "getValue")
+            val value = (v?.let { call(it, "getValue") ?: call(it, "getText") })?.toString().orEmpty()
+            val unit = call(m, "getUnit")?.toString().orEmpty()
+            if (value.isEmpty()) null else label to (if (unit.isNotEmpty()) "$value $unit" else value)
+        }.take(3)
+    } catch (_: Throwable) { emptyList() }
+
+    private fun call(o: Any, name: String): Any? = try { o.javaClass.getMethod(name).invoke(o) } catch (_: Throwable) { null }
 
     @Suppress("DEPRECATION")
     private fun bundles(ex: android.os.Bundle, k: String): List<android.os.Bundle> =

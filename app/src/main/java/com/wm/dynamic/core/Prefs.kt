@@ -100,6 +100,23 @@ object P {
     val privacy = BoolPref("f_privacy", true)
     /** الحيوان الصغير (يخلي الجزيرة ظاهرة دايم) */
     val pet = BoolPref("f_pet", false)
+    /** رموز التحقق: كبيرة مع زر نسخ */
+    val otp = BoolPref("f_otp", true)
+    /** أوقات الصلاة (مطفية افتراضياً) */
+    val prayer = BoolPref("f_prayer", false)
+    val prayerCity = StrPref("prayer_city", "riyadh")
+    /** كم دقيقة قبل الأذان يبدأ العد */
+    val prayerLead = IntPref("prayer_lead", 15)
+    /** أنيميشن الشحن (سائل يتعبى) */
+    val chargeAnim = BoolPref("f_charge_anim", true)
+    /** بالوضع الأفقي: كبسولة صغيرة بدل ما تختفي */
+    val landMini = BoolPref("land_mini", true)
+    /** سحب قوي لتحت = التطبيق في نافذة عائمة */
+    val popup = BoolPref("f_popup", true)
+    /** انتقال سائل بين الأنشطة */
+    val morph = BoolPref("f_morph", true)
+    /** المكبرة زجاج بدل الأسود */
+    val glass = BoolPref("f_glass", false)
     val nav = BoolPref("f_nav", true)
     val progress = BoolPref("f_progress", true)
     val ongoing = BoolPref("f_ongoing", true)

@@ -85,6 +85,9 @@ object Hub {
         Kind.ALARM -> P.alarm.v
         Kind.ASSIST -> P.assist.v
         Kind.PRIVACY -> P.privacy.v
+        Kind.OTP -> P.otp.v
+        Kind.PRAYER -> P.prayer.v
+        Kind.METRIC -> true
         Kind.GREETING, Kind.PREVIEW, Kind.CONTROLS, Kind.PET -> true
     }
 

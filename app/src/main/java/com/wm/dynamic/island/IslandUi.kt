@@ -1,6 +1,14 @@
 package com.wm.dynamic.island
 
 import android.graphics.Bitmap
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.cos
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -230,7 +238,8 @@ fun IslandView(st: IslandState, fullH: Int, onReq: (IslandReq) -> Unit) {
     val latest = remember { HashMap<String, Act>() }
     all.forEach { latest[it.key] = it }
 
-    val off = rev < 0 || !st.screenOn || !P.enabled.v || (g.landscape && P.hideLandscape.v)
+    // بالعرض: كبسولة صغيرة (مثل iOS 27)، إلا لو المستخدم طفاها
+    val off = rev < 0 || !st.screenOn || !P.enabled.v || (g.landscape && !P.landMini.v)
     // الأحداث المؤقتة والمكالمات تغطي على أي شي. غير كذا: اللي اختاره المستخدم، أو الأهم
     val first = if (off) null else acts.firstOrNull()
     val picked = if (off) null else acts.firstOrNull { it.key == st.selected }
@@ -243,11 +252,28 @@ fun IslandView(st: IslandState, fullH: Int, onReq: (IslandReq) -> Unit) {
     val appear = P.appear.v
     val black = P.style.v != "glass"
 
-    val autoExp = top != null && (top.autoExpand || top.kind == Kind.NOTIF || top.kind == Kind.GREETING || top.kind == Kind.CALL_IN)
+    // بالعرض ما تكبر لحالها إلا للمكالمة والمنبه (عشان ما تغطي على اللي تشوفه)
+    val autoExp = top != null && (
+        if (g.landscape) top.kind == Kind.CALL_IN || (top.kind == Kind.ALARM && top.autoExpand)
+        else top.autoExpand || top.kind == Kind.NOTIF || top.kind == Kind.GREETING || top.kind == Kind.CALL_IN
+    )
     LaunchedEffect(top?.key) {
         if (st.keepOpen) st.keepOpen = false else st.expanded = autoExp
     }
     val expanded = st.expanded && top != null
+    val popCtx = LocalContext.current
+
+    // انتقال سائل: لما يتبدل النشاط وهي بنفس الحجم، المحتوى يذوب (تغبيش) ويتشكل من جديد
+    val morph = remember { Animatable(0f) }
+    var lastFace by remember { mutableStateOf(Face(0, "")) }
+    val faceNow = Face(if (top == null) 0 else if (expanded) 2 else 1, top?.key ?: "")
+    LaunchedEffect(faceNow) {
+        val prev = lastFace
+        lastFace = faceNow
+        if (P.morph.v && !saver && prev.mode != 0 && prev.mode == faceNow.mode && prev.key != faceNow.key) {
+            morph.snapTo(1f); morph.animateTo(0f, tween(460))
+        }
+    }
 
     // ترجع صغيرة لحالها بعد شوي لو ما لمستها
     LaunchedEffect(expanded, top?.key, st.touchTick) {
@@ -510,6 +536,10 @@ fun IslandView(st: IslandState, fullH: Int, onReq: (IslandReq) -> Unit) {
                                     // الحيوان: سحب لفوق = يروح ينام ساعة
                                     if (a.kind == Kind.PET) Pet.hideUntil = SystemClock.uptimeMillis() + 3_600_000L
                                     else if (isExp) st.expanded = false else Hub.dismiss(a.key)
+                                                } else if (dy > 170.dp.toPx() && P.popup.v && a.pkg != null && a.kind != Kind.PREVIEW && a.kind != Kind.PET) {
+                                    // سحب قوي لتحت = التطبيق في نافذة عائمة
+                                    buzz(); st.expanded = false
+                                    if (!Popup.open(popCtx, a.pkg)) a.controls?.open?.invoke()
                                 } else if (dy > 40f && !isExp && a.kind != Kind.PREVIEW && a.kind != Kind.PET) {
                                     buzz(); st.expanded = true
                                 }
@@ -517,15 +547,42 @@ fun IslandView(st: IslandState, fullH: Int, onReq: (IslandReq) -> Unit) {
                         ) { change, drag -> dx += drag.x; dy += drag.y; change.consume() }
                     },
             ) {
+                // لمعة الزجاج: ضوء خفيف من فوق، مثل الزجاج الحقيقي
+                if (!black) {
+                    Canvas(Modifier.matchParentSize()) {
+                        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.15f), Color.Transparent), endY = size.height * 0.5f))
+                        drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent),
+                            center = Offset(size.width * 0.25f, 0f), radius = size.width * 0.6f))
+                    }
+                }
                 // المحتوى بمقاسه الطبيعي (يتقص بالشكل لين يكبر)
-                Box(Modifier.wrapContentSize(Alignment.TopCenter, unbounded = true).onSizeChanged { content = it }) {
+                Box(
+                    Modifier.wrapContentSize(Alignment.TopCenter, unbounded = true).onSizeChanged { content = it }
+                        .graphicsLayer {
+                            val m = morph.value
+                            if (m > 0.01f) {
+                                scaleX = 1f - m * 0.06f; scaleY = 1f - m * 0.06f
+                                if (Build.VERSION.SDK_INT >= 31) {
+                                    val r = m * 14.dp.toPx()
+                                    renderEffect = android.graphics.RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP).asComposeRenderEffect()
+                                }
+                            } else renderEffect = null
+                        },
+                ) {
                     AnimatedContent(
                         targetState = face,
                         transitionSpec = {
-                            // الشكل يتمدد أول، والمحتوى يبان بعده
-                            (fadeIn(tween(200, delayMillis = 90)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.9f))
-                                .togetherWith(fadeOut(tween(80)) + scaleOut(tween(120), targetScale = 0.94f))
-                                .using(SizeTransform(clip = false) { _, _ -> snap() })
+                            if (initialState.mode == targetState.mode && initialState.key != targetState.key && P.morph.v) {
+                                // نفس الحجم ونشاط ثاني: القديم ينكمش ويذوب، والجديد يطلع من الوسط
+                                (fadeIn(tween(240, delayMillis = 110)) + scaleIn(tween(320, delayMillis = 90), initialScale = 1.12f))
+                                    .togetherWith(fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.82f))
+                                    .using(SizeTransform(clip = false) { _, _ -> snap() })
+                            } else {
+                                // الشكل يتمدد أول، والمحتوى يبان بعده
+                                (fadeIn(tween(200, delayMillis = 90)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.9f))
+                                    .togetherWith(fadeOut(tween(80)) + scaleOut(tween(120), targetScale = 0.94f))
+                                    .using(SizeTransform(clip = false) { _, _ -> snap() })
+                            }
                         },
                         contentAlignment = Alignment.TopCenter,
                         label = "face",
@@ -546,7 +603,7 @@ fun IslandView(st: IslandState, fullH: Int, onReq: (IslandReq) -> Unit) {
             if (t0 != null && !expanded && t0.kind == Kind.TIMER && t0.countDown && t0.chrono > 0 && P.timerRing.v) {
                 TimerRing(t0, aw, ah, aTop, aCorner, cx)
             }
-            if (t0 != null && t0.kind == Kind.ASSIST) AssistHalo(aw, ah, aTop, aCorner, cx, saver)
+            if (t0 != null && t0.kind == Kind.ASSIST) AssistHalo(aw, ah, aTop, aCorner, cx, saver, thin = true)
 
             // 3) محتوى الدوائر الجانبية (الأولى، وبعدها الثانية فوقها)
             listOf(slotA, slotB).forEach { s ->
@@ -651,6 +708,8 @@ private fun tint(a: Act): Color = Color(
     when {
         a.kind == Kind.RECORD || a.kind == Kind.MISSED -> Accents.RED
         a.kind == Kind.ALARM -> Accents.ORANGE
+        a.kind == Kind.PRAYER -> 0xFF64D2A0.toInt()
+        a.kind == Kind.OTP -> Accents.BLUE
         a.accent != 0 && !(a.kind == Kind.MEDIA && !P.mediaArtColor.v) -> a.accent
         a.kind == Kind.CALL_IN || a.kind == Kind.CALL_ON -> Accents.GREEN
         a.kind == Kind.TIMER -> Accents.ORANGE
@@ -686,6 +745,9 @@ private fun glyph(a: Act): ImageVector = when (a.kind) {
     Kind.ASSIST -> Icons.Rounded.AutoAwesome
     Kind.PRIVACY -> if (a.level and 1 != 0) Icons.Rounded.Videocam else Icons.Rounded.Mic
     Kind.PET -> Icons.Rounded.Pets
+    Kind.OTP -> Icons.Rounded.Key
+    Kind.PRAYER -> Icons.Rounded.Mosque
+    Kind.METRIC -> Icons.Rounded.Speed
 }
 
 // ───────────── الوقت ─────────────
@@ -742,13 +804,17 @@ private fun Compact(a: Act, g: Geo) {
 private fun Lead(a: Act, size: Dp) {
     val icon = a.icon
     val photoKinds = a.kind == Kind.MEDIA || a.kind == Kind.NOTIF || a.kind == Kind.PROGRESS || a.kind == Kind.ONGOING ||
-        a.kind == Kind.MISSED
+        a.kind == Kind.MISSED || a.kind == Kind.METRIC || (a.kind == Kind.OTP && a.level != 1)
     if (a.kind == Kind.RECORD) {
         RecDot(size)
     } else if (a.kind == Kind.BATTERY_LOW) {
         BatteryAnim(a.level, size)
     } else if (a.kind == Kind.PRIVACY) {
         PrivacyDots(a.level, size)
+    } else if (a.kind == Kind.ASSIST) {
+        Orb(size)
+    } else if (a.kind == Kind.CHARGE && P.chargeAnim.v) {
+        LiquidBattery(a.level, size)
     } else if (icon != null && a.kind == Kind.MEDIA) {
         Art(icon, size, size * 0.28f, a.playing)
     } else if (icon != null && photoKinds) {
@@ -786,6 +852,14 @@ private fun Trail(a: Act, H: Float, maxW: Float) {
         Kind.ASSIST -> Wave(c, true, (H * 0.5f).dp)
         Kind.PRIVACY -> txt(a.title, c)
         Kind.PET -> Unit
+        Kind.OTP -> if (a.level == 1) Icon(Icons.Rounded.Check, null, tint = Color(Accents.GREEN), modifier = Modifier.size((H * 0.5f).dp))
+            else txt(a.text.ifEmpty { "••••" }, c)
+        Kind.PRAYER -> {
+            val now = rememberNow(a.countDown)
+            if (a.countDown) txt(t("${((a.chrono - now) / 60_000L + 1).coerceAtLeast(1)} د", "${((a.chrono - now) / 60_000L + 1).coerceAtLeast(1)}m"), c)
+            else txt(Prayer.name(a.level, false), c)
+        }
+        Kind.METRIC -> txt(a.metrics.firstOrNull()?.second.orEmpty(), c)
         Kind.VOLUME -> LevelBar(a.level / 100f, c, Modifier.width((maxW * 0.8f).coerceAtMost(48f).dp).height((H * 0.18f).dp))
         Kind.UNLOCK -> Unit
         Kind.PREVIEW -> txt("WM", c)
@@ -924,12 +998,17 @@ private fun Expanded(a: Act, g: Geo, st: IslandState, picks: List<Act>) {
                 Kind.TIMER, Kind.RECORD -> TimerFull(a)
                 Kind.CONTROLS -> QuickFull(st)
                 Kind.BATTERY_LOW -> BatteryFull(a)
+                Kind.OTP -> OtpFull(a, st)
+                Kind.PRAYER -> PrayerFull(a)
+                Kind.METRIC -> MetricFull(a)
+                Kind.CHARGE -> if (P.chargeAnim.v) ChargeFull(a) else GenericFull(a)
+                Kind.ASSIST -> AssistFull(a)
                 Kind.TORCH -> TorchFull(a, st)
                 else -> GenericFull(a)
             }
             // أزرار التطبيق نفسه (إيقاف المؤقت، إلغاء التحميل، إنهاء التسجيل ...)
             val btns = a.controls?.actions.orEmpty()
-            if (btns.isNotEmpty() && a.kind != Kind.MEDIA && a.kind != Kind.CALL_IN && a.kind != Kind.CALL_ON) ActionRow(btns, st)
+            if (btns.isNotEmpty() && a.kind != Kind.MEDIA && a.kind != Kind.CALL_IN && a.kind != Kind.CALL_ON && a.kind != Kind.OTP) ActionRow(btns, st)
             // أكثر من تطبيق شغال: صف أيقونات تختار منه
             if (picks.size > 1 && picks.any { it.key == a.key }) Switcher(a, picks, st)
         }
@@ -1460,6 +1539,7 @@ private fun TimerRing(
 private fun AssistHalo(
     aw: Animatable<Float, AnimationVector1D>, ah: Animatable<Float, AnimationVector1D>,
     aTop: Animatable<Float, AnimationVector1D>, aCorner: Animatable<Float, AnimationVector1D>, cx: Float, still: Boolean,
+    thin: Boolean = false,
 ) {
     val spin = rememberInfiniteTransition(label = "halo")
     val ang by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "ang")
@@ -1476,12 +1556,192 @@ private fun AssistHalo(
         }
         val p = if (still) 1f else pulse
         // طبقات شفافة للتوهج، وبعدين الحد نفسه
-        for (i in 3 downTo 1) {
+        // iOS 27: توهج رفيع بس حول الحافة، والكرة داخل الجزيرة
+        for (i in (if (thin) 1 else 3) downTo 1) {
             val g = i * 2.5.dp.toPx()
             val path = Path().apply { addRoundRect(islandRect(w, h, aTop.value, cx, g)) }
             drawPath(path, brush, alpha = 0.16f * p / i, style = Stroke(g * 1.4f))
         }
         val path = Path().apply { addRoundRect(islandRect(w, h, aTop.value, cx, 1.dp.toPx())) }
         drawPath(path, brush, alpha = 0.95f, style = Stroke(2.2.dp.toPx()))
+    }
+}
+
+// ───────────── v13 ─────────────
+
+/** كرة المساعد (مثل سيري في iOS 27): ألوان تدور وتتداخل داخل دائرة */
+@Composable
+private fun Orb(size: Dp) {
+    val still = LocalSaver.current
+    val spin = rememberInfiniteTransition(label = "orb")
+    val ang by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "orbA")
+    val breathe by spin.animateFloat(0.85f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "orbB")
+    val cols = listOf(Color(0xFF5AC8FA), Color(0xFFBF5AF2), Color(0xFFFF6482), Color(0xFFFF9F0A))
+    Canvas(Modifier.size(size)) {
+        val r = this.size.minDimension / 2f * (if (still) 1f else breathe)
+        val c = center
+        clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }) {
+            drawCircle(Color(0xFF15122A), r, c)
+            cols.forEachIndexed { i, col ->
+                val a = Math.toRadians((ang + i * 90f).toDouble() * (if (i % 2 == 0) 1 else -1))
+                val o = Offset(c.x + (r * 0.42f * cos(a)).toFloat(), c.y + (r * 0.42f * sin(a)).toFloat())
+                drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.95f), col.copy(alpha = 0f)), o, r * 0.85f), r * 0.85f, o)
+            }
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), Offset(c.x - r * 0.3f, c.y - r * 0.35f), r * 0.5f), r * 0.5f, Offset(c.x - r * 0.3f, c.y - r * 0.35f))
+        }
+    }
+}
+
+@Composable
+private fun AssistFull(a: Act) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Orb(52.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(a.title, style = ts(16f, FontWeight.Bold))
+            Text(a.text, style = ts(13.5f, color = Color(0xFFD4D4D8)))
+        }
+    }
+}
+
+/** بطارية فيها سائل أخضر يتموج ويرتفع لين النسبة */
+@Composable
+private fun LiquidBattery(level: Int, size: Dp, wide: Float = 1f, big: Boolean = false) {
+    val still = LocalSaver.current
+    val fill = remember { Animatable(0f) }
+    LaunchedEffect(level) { fill.animateTo(level.coerceIn(3, 100) / 100f, tween(if (big) 1400 else 900, easing = LinearEasing)) }
+    val wave = rememberInfiniteTransition(label = "liq")
+    val ph by wave.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "liqP")
+    val green = Color(Accents.GREEN)
+    Canvas(Modifier.size(size * wide, size)) {
+        val w = this.size.width; val h = this.size.height
+        val bw = w * 0.88f; val bh = if (big) h else h * 0.56f
+        val top = (h - bh) / 2f
+        val r = bh * (if (big) 0.32f else 0.3f)
+        val sw = (h * 0.06f).coerceAtLeast(1.5f)
+        val body = Path().apply { addRoundRect(RoundRect(0f, top, bw, top + bh, CornerRadius(r, r))) }
+        drawPath(body, Color.White.copy(alpha = 0.1f))
+        clipPath(body) {
+            val x = bw * fill.value
+            val amp = if (still) 0f else bh * 0.06f
+            val p = Path().apply {
+                moveTo(0f, top); lineTo(0f, top + bh); lineTo(x, top + bh)
+                var yy = top + bh
+                while (yy > top) {
+                    val dx = amp * sin(yy / bh * 6f + ph)
+                    lineTo(x + dx, yy); yy -= bh / 24f
+                }
+                lineTo(x, top); close()
+            }
+            drawPath(p, Brush.horizontalGradient(listOf(Color(0xFF1E9E48), green, Color(0xFF7CF0A0)), endX = bw))
+        }
+        drawPath(body, Color.White.copy(alpha = 0.8f), style = Stroke(sw))
+        drawRoundRect(Color.White.copy(alpha = 0.8f), Offset(bw + sw * 1.4f, top + bh * 0.32f), Size(w * 0.06f, bh * 0.36f), CornerRadius(r / 2f, r / 2f))
+    }
+}
+
+@Composable
+private fun ChargeFull(a: Act) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(contentAlignment = Alignment.Center) {
+            LiquidBattery(a.level, 44.dp, wide = 2.3f, big = true)
+            Icon(Icons.Rounded.Bolt, null, tint = Color.White, modifier = Modifier.size(24.dp).padding(end = 6.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(a.title, style = ts(16f, FontWeight.Bold))
+            if (a.chip.isNotEmpty()) Text(a.chip, style = ts(13f, color = Color(0xFFD4D4D8)))
+        }
+        Text("${a.level.coerceAtLeast(0)}%", style = ts(24f, FontWeight.Bold, Color(Accents.GREEN)))
+    }
+}
+
+/** رمز التحقق: كبير وبمسافات، وزر نسخ عريض */
+@Composable
+private fun OtpFull(a: Act, st: IslandState) {
+    val done = a.level == 1
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val icon = a.icon
+        if (icon != null && !done) Image(icon.asImageBitmap(), null, Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)))
+        else Icon(if (done) Icons.Rounded.Check else Icons.Rounded.Key, null, tint = Color(if (done) Accents.GREEN else Accents.BLUE), modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(if (done) a.title else t("رمز التحقق · ${a.title}", "Code · ${a.title}"), style = ts(13.5f, FontWeight.Medium, Color(0xFFD4D4D8)),
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Spacer(Modifier.height(10.dp))
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Text(
+            if (a.text.isEmpty()) t("افتح القفل عشان تشوف الرمز", "Unlock to see the code") else a.text.chunked(if (a.text.length == 6) 3 else 4).joinToString("  "),
+            style = ts(if (a.text.isEmpty()) 15f else 34f, FontWeight.Bold, if (done) Color(Accents.GREEN) else Color.White).copy(letterSpacing = 3.sp),
+            modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+        )
+    }
+    val copy = a.controls?.actions?.firstOrNull()
+    if (copy != null && !done) {
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(Color(Accents.BLUE))
+                .clickable { st.touchTick++; copy.second() },
+            contentAlignment = Alignment.Center,
+        ) { Text(copy.first, style = ts(15f, FontWeight.Bold)) }
+    }
+}
+
+/** أوقات اليوم، والجاية بلون مميز */
+@Composable
+private fun PrayerFull(a: Act) {
+    val c = tint(a)
+    val now = rememberNow(true, 30_000L)
+    val cal = remember(now / 3_600_000L) { java.util.Calendar.getInstance() }
+    val ts = remember(cal.get(java.util.Calendar.DAY_OF_YEAR), P.prayerCity.v) { Prayer.times(cal) }
+    val friday = cal.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
+    val nextI = Prayer.next(now).first
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Mosque, null, tint = c, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (a.countDown) t("صلاة ${a.title}", "${a.title}") else a.title, style = ts(16f, FontWeight.Bold))
+            Text(a.text, style = ts(12.5f, color = Gray))
+        }
+        if (a.countDown) {
+            val m = ((a.chrono - now) / 60_000L + 1).coerceAtLeast(1)
+            Text(t("بعد $m د", "in ${m}m"), style = ts(16f, FontWeight.Bold, c))
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    val fmt = remember { java.text.SimpleDateFormat("h:mm", java.util.Locale.US) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        intArrayOf(0, 2, 3, 4, 5).forEach { i ->
+            val on = i == nextI
+            Column(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) c.copy(alpha = 0.22f) else Color.Transparent)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(Prayer.name(i, friday), style = ts(11.5f, FontWeight.Medium, if (on) c else Gray))
+                Text(fmt.format(java.util.Date(ts[i])), style = ts(13.5f, FontWeight.Bold, if (on) Color.White else Color(0xFFD4D4D8)))
+            }
+        }
+    }
+}
+
+/** بيانات حية بأرقام: كل رقم في عمود */
+@Composable
+private fun MetricFull(a: Act) {
+    val c = tint(a)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val icon = a.icon
+        if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)))
+        Spacer(Modifier.width(10.dp))
+        Text(a.title, style = ts(15f, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth()) {
+        a.metrics.forEach { (label, value) ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(value, style = ts(20f, FontWeight.Bold, c), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (label.isNotEmpty()) Text(label, style = ts(12f, color = Gray), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
