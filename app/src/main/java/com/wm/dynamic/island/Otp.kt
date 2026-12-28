@@ -15,10 +15,28 @@ import com.wm.dynamic.core.t
 object Otp {
     const val KEY = "otp"
 
+    /**
+     * بس من الرسائل النصية (SMS). وعبارات تجي في رسائل الرموز بس، مو كلمة "رمز" أو "كود" لحالها،
+     * عشان رسائل الناس العادية ما تنلقط.
+     */
     private val WORDS = Regex(
-        "رمز|الرمز|كود|التحقق|تحقق|كلمة المرور لمرة|كلمة مرور مؤقتة|OTP|code|verification|verify|passcode|one[- ]time|PIN",
+        "رمز (ال)?(تحقق|تفعيل|دخول|مرور|تأكيد|عملية)|كود (ال)?(تحقق|تفعيل|دخول)|" +
+            "رمزك|كلمة (ال)?مرور (لمرة واحدة|مؤقتة|المؤقتة)|الرقم السري المؤقت|لا ?تشارك|لا ?تعطي|صالح لمدة|" +
+            "\\bOTP\\b|verification code|security code|login code|confirmation code|authentication code|one[- ]time (pass|code)|" +
+            "passcode|your code is|is your .{0,20}code|do not share|don'?t share",
         RegexOption.IGNORE_CASE,
     )
+
+    /** تطبيقات الرسائل النصية المعروفة (وفوقها تطبيق الرسائل الافتراضي بالجوال) */
+    private val SMS_APPS = setOf(
+        "com.samsung.android.messaging", "com.google.android.apps.messaging", "com.android.mms", "com.android.messaging",
+    )
+
+    fun isSms(ctx: Context, pkg: String): Boolean {
+        if (pkg in SMS_APPS) return true
+        val def = try { android.provider.Telephony.Sms.getDefaultSmsPackage(ctx) } catch (_: Exception) { null }
+        return pkg == def
+    }
     /** 4 لين 8 أرقام، أو 3+3 مفصولة بشرطة أو مسافة (123-456) */
     private val CODE = Regex("(?<![\\d.,])(\\d{3}[- ]\\d{3}|\\d{4,8})(?![\\d.,])")
     /** مبالغ وتواريخ: ما نحسبها رموز */

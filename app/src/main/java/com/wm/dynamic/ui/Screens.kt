@@ -297,7 +297,7 @@ fun ActivitiesScreen(wide: Boolean, open: (String) -> Unit) {
             ToggleRow(Icons.Rounded.AutoAwesome, cPurple, t("المساعد الصوتي", "Voice assistant"),
                 t("كرة ألوان تدور داخل الجزيرة وقت ما يسمعك", "A swirling orb inside the island while it listens"), P.assist)
             ToggleRow(Icons.Rounded.Key, cBlue, t("رموز التحقق", "Verification codes"),
-                t("الرمز يطلع كبير ومعه زر نسخ (يقفل الشاشة = ما يبين)", "Big code with a copy button (hidden while locked)"), P.otp)
+                t("من الرسائل النصية بس: الرمز يطلع كبير ومعه زر نسخ (والشاشة مقفلة ما يبين)", "From text messages only: big code with a copy button (hidden while locked)"), P.otp)
             ToggleRow(Icons.Rounded.Videocam, cGreen, t("الكاميرا والمايك", "Camera & mic"),
                 t("نقطة خضرا للكاميرا وبرتقالية للمايك لما تطبيق يستخدمها", "Green dot for camera, orange for mic"), P.privacy)
             ToggleRow(Icons.Rounded.Mosque, cMint, t("أوقات الصلاة", "Prayer times"),

@@ -252,7 +252,8 @@ class NotifListener : NotificationListenerService() {
         }
 
         // 8.5) رمز تحقق: يطلع كبير ومعه زر نسخ (حتى لو الإشعارات العادية مطفية)
-        if (!initial && !blocked && P.otp.v && importance(sbn) >= 3) {
+        // بس من الرسائل النصية: المحادثات (واتس، تيليجرام) فيها أرقام كثير ما تخصك
+        if (!initial && !blocked && P.otp.v && importance(sbn) >= 3 && Otp.isSms(this, pkg)) {
             val code = Otp.find(title + "\n" + text)
             if (code != null) {
                 if (shown[sbn.key] == "otp:$code") return
